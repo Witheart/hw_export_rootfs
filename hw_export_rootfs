@@ -354,8 +354,12 @@ if [[ -z "$commit_message" ]]; then
     exit 1
 fi
 
-[[ -d $DEST_PATH ]] || { echo -e "\033[31m store path not exist \033[0m"; exit -1; }
-[[ -d $SOURCE_PATH ]] || { echo -e "\033[31m source path $SOURCE_PATH does not exist or is not a directory \033[0m"; exit -1; }
+[[ -d "$DEST_PATH" ]] || { echo -e "\033[31m store path not exist \033[0m"; exit -1; }
+[[ -d "$SOURCE_PATH" ]] || { echo -e "\033[31m source path $SOURCE_PATH does not exist or is not a directory \033[0m"; exit -1; }
+
+# 规范化路径为绝对路径并去除末尾斜杠（根目录 / 除外），避免拼接出双斜杠 // 或相对路径导致 rsync --exclude 失效
+DEST_PATH=$(realpath "$DEST_PATH")
+SOURCE_PATH=$(realpath "$SOURCE_PATH")
 
 PORT_OVERLAYROOT=false
 
@@ -405,8 +409,8 @@ else
     echo -e "\033[33m Warning: Unable to determine OS version from $SOURCE_PATH/etc/os-release. Using default name: Unknown \033[0m"
 fi
 
-IMAGE_FILE=$DEST_PATH/${OS_D// /_}_HW_${STORE_FS_TYPE}_$CURDATE.img  # 替换空格为下划线
-TEMP_MOUNT_POINT=`mktemp -d -p $DEST_PATH`
+IMAGE_FILE="${DEST_PATH%/}/${OS_D// /_}_HW_${STORE_FS_TYPE}_$CURDATE.img"  # 替换空格为下划线
+TEMP_MOUNT_POINT=$(realpath "$(mktemp -d -p "$DEST_PATH")")
 
 set -e
 trap finish ERR INT
@@ -427,8 +431,15 @@ else
     mount $IMAGE_FILE $TEMP_MOUNT_POINT
 fi
 
+EXCLUDE_IMAGE="$IMAGE_FILE"
+EXCLUDE_TEMP="$TEMP_MOUNT_POINT"
+if [[ "$ROOTFS_MOUNTPOINT" != "/" ]]; then
+    [[ "$IMAGE_FILE" == "${ROOTFS_MOUNTPOINT}"/* ]] && EXCLUDE_IMAGE="${IMAGE_FILE#"$ROOTFS_MOUNTPOINT"}"
+    [[ "$TEMP_MOUNT_POINT" == "${ROOTFS_MOUNTPOINT}"/* ]] && EXCLUDE_TEMP="${TEMP_MOUNT_POINT#"$ROOTFS_MOUNTPOINT"}"
+fi
+
 echo "sync..."
-rsync -aqx --delete --exclude={"$IMAGE_FILE","$TEMP_MOUNT_POINT"} ${ROOTFS_MOUNTPOINT}/ ${TEMP_MOUNT_POINT}/
+rsync -aqx --delete --exclude="$EXCLUDE_IMAGE" --exclude="$EXCLUDE_TEMP" "${ROOTFS_MOUNTPOINT%/}/" "${TEMP_MOUNT_POINT}/"
 echo "sync finish"
 
 # 创建/追加版本信息文件
