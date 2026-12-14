@@ -28,7 +28,7 @@ function showhelp()
       更新日期：2026-12-12
 
     版本历史：
-        1.0.12 - 离线封板清理适配向日葵企业版(awesunhost)与个人版全变体（涵盖 /etc/orayentconfig.conf、/var/log/awesunhost、/etc/xdg/autostart/awesunhost.desktop、runawesunhost.service 等）
+        1.0.12 - 离线封板清理适配向日葵企业版(awesunhost)与个人版全变体（涵盖 /etc/orayentconfig.conf、/etc/sys_ent_config.conf、/var/log/awesunhost、/etc/xdg/autostart/awesunhost.desktop、runawesunhost.service 等）
         1.0.11 - 封板阶段自动在目标镜像内离线卸载向日葵/ToDesk（检测到 /opt/firstboot/*.deb 时）、清理残留指纹与桌面自启、清理母机 dummy0 固定 MAC 与动态 WiFi 固件软链（不改动在线母机）
         1.0.10 - 打包前检测遗留网络配置与用户垃圾桶；规范化源/目标路径与 rsync 排除规则，修复带末尾斜杠或相对路径导致自打包的问题
         1.0.9 - 增加了对 /etc/.rootfs_resized 文件的检测和清理，确保新镜像首次启动时能重新执行分区调整
@@ -334,6 +334,8 @@ function seal_firstboot_remote_tools()
                "${root}/usr/bin/awesunhost" \
                "${root}/etc/orayconfig.conf" \
                "${root}/etc/orayentconfig.conf" \
+               "${root}/etc/sys_ent_config.conf" \
+               "${root}/etc/sys_config.conf" \
                "${root}/var/log/sunlogin" \
                "${root}/var/log/awesunhost" \
                "${root}/var/log/awesun" \
