@@ -28,6 +28,7 @@ function showhelp()
       更新日期：2026-12-16
 
     版本历史：
+        1.0.14 - 打包导出前自动执行 dpkg --audit 与 apt-get check 校验本机软件包与依赖完整性，发现半安装包或依赖断层立即中止
         1.0.13 - rsync 导出打包前自动执行 sync 将内核缓存脏页落盘，确保刚写入的配置与软件包完整落盘后再拷贝
         1.0.12 - 离线封板清理适配向日葵企业版(awesunhost)与个人版全变体（涵盖 /etc/orayentconfig.conf、/etc/sys_ent_config.conf、/var/log/awesunhost、/etc/xdg/autostart/awesunhost.desktop、runawesunhost.service 等）
         1.0.11 - 封板阶段自动在目标镜像内离线卸载向日葵/ToDesk（检测到 /opt/firstboot/*.deb 时）、清理残留指纹与桌面自启、清理母机 dummy0 固定 MAC 与动态 WiFi 固件软链（不改动在线母机）
@@ -478,6 +479,48 @@ function clead_target_rootfs()
     fi
 }
 
+# 检测本机 APT / dpkg 软件包与依赖完整性（防止打包半安装包或依赖断层）
+function check_apt_health()
+{
+    local failed=0
+    echo "正在校验本机 APT / dpkg 软件包状态 (dpkg --audit & apt-get check)..."
+
+    if command -v dpkg >/dev/null 2>&1; then
+        local audit_out="" audit_rc=0
+        set +e
+        audit_out="$(LC_ALL=C dpkg --audit 2>&1)"
+        audit_rc=$?
+        set -e
+        if [[ $audit_rc -ne 0 || -n "${audit_out//[$' \t\r\n']/}" ]]; then
+            echo -e "\033[31m错误: dpkg --audit 校验失败（存在半安装、未配置或损坏的软件包，exit=${audit_rc}）！\033[0m" >&2
+            [[ -n "$audit_out" ]] && printf '%s\n' "$audit_out" >&2
+            failed=1
+        fi
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        local apt_out="" apt_rc=0
+        set +e
+        apt_out="$(LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get check 2>&1)"
+        apt_rc=$?
+        set -e
+        if [[ $apt_rc -ne 0 ]] || printf '%s\n' "$apt_out" | grep -qE '^E:'; then
+            echo -e "\033[31m错误: apt-get check 校验失败（存在依赖断层、损坏包或 dpkg 锁占用，exit=${apt_rc}）！\033[0m" >&2
+            [[ -n "$apt_out" ]] && printf '%s\n' "$apt_out" >&2
+            failed=1
+        elif printf '%s\n' "$apt_out" | grep -qE '^W:'; then
+            echo -e "\033[33m警告: apt-get check 通过但存在警告:\033[0m"
+            printf '%s\n' "$apt_out" | grep -E '^W:' || true
+        fi
+    fi
+
+    if [[ $failed -ne 0 ]]; then
+        echo -e "\033[31m已中止打包！请先执行: sudo dpkg --configure -a && sudo apt-get -f install && sudo apt-get check && dpkg --audit\033[0m" >&2
+        exit 1
+    fi
+    echo "✓ 本机 APT / dpkg 健康检查通过"
+}
+
 # 检测远程软件创建的特殊文件
 function check_remote_software_locks()
 {
@@ -602,7 +645,10 @@ if [[ $MEDIA_FREE_SPACE -lt $IMAGE_SIZE ]]; then
     exit -1
 fi
 
-# 打包前检测源 rootfs 中的敏感数据
+# 打包前检测源 rootfs 的 APT/dpkg 健康状态（仅在线打包本机 / 时执行）与敏感数据
+if [[ "${ROOTFS_MOUNTPOINT}" == "/" ]]; then
+    check_apt_health
+fi
 check_sensitive_data "${ROOTFS_MOUNTPOINT}"
 
 CURDATE=$(date "+%Y%m%d%H%M%S")
