@@ -25,9 +25,10 @@ function showhelp()
 
     版本说明：
       作者：Witheart
-      更新日期：2026-12-12
+      更新日期：2026-12-16
 
     版本历史：
+        1.0.13 - rsync 导出打包前自动执行 sync 将内核缓存脏页落盘，确保刚写入的配置与软件包完整落盘后再拷贝
         1.0.12 - 离线封板清理适配向日葵企业版(awesunhost)与个人版全变体（涵盖 /etc/orayentconfig.conf、/etc/sys_ent_config.conf、/var/log/awesunhost、/etc/xdg/autostart/awesunhost.desktop、runawesunhost.service 等）
         1.0.11 - 封板阶段自动在目标镜像内离线卸载向日葵/ToDesk（检测到 /opt/firstboot/*.deb 时）、清理残留指纹与桌面自启、清理母机 dummy0 固定 MAC 与动态 WiFi 固件软链（不改动在线母机）
         1.0.10 - 打包前检测遗留网络配置与用户垃圾桶；规范化源/目标路径与 rsync 排除规则，修复带末尾斜杠或相对路径导致自打包的问题
@@ -643,6 +644,8 @@ if [[ "$ROOTFS_MOUNTPOINT" != "/" ]]; then
     [[ "$TEMP_MOUNT_POINT" == "${ROOTFS_MOUNTPOINT}"/* ]] && EXCLUDE_TEMP="${TEMP_MOUNT_POINT#"$ROOTFS_MOUNTPOINT"}"
 fi
 
+echo "flushing filesystem cache (sync)..."
+sync
 echo "sync..."
 rsync -aqx --delete --exclude="$EXCLUDE_IMAGE" --exclude="$EXCLUDE_TEMP" "${ROOTFS_MOUNTPOINT%/}/" "${TEMP_MOUNT_POINT}/"
 echo "sync finish"
